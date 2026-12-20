@@ -15,11 +15,15 @@ jobs:
       - run: docker compose build
       - name: Check both services with dummy credentials
         env:
-          RZP_KEY_ID: rzp_test_ci
-          RZP_KEY_SECRET: dummy-api
-          RZP_WEBHOOK_SECRET: dummy-hook
+          RELAY_SECRETS_DIR: ${{ runner.temp }}/relay-secrets
         run: |
+          mkdir -m 700 "$RELAY_SECRETS_DIR"
+          printf '%s' rzp_test_ci > "$RELAY_SECRETS_DIR/RZP_KEY_ID"
+          printf '%s' dummy-api > "$RELAY_SECRETS_DIR/RZP_KEY_SECRET"
+          printf '%s' dummy-hook > "$RELAY_SECRETS_DIR/RZP_WEBHOOK_SECRET"
+          chmod 644 "$RELAY_SECRETS_DIR"/*
+          trap 'docker compose logs --tail 30; docker compose down' EXIT
           docker compose up -d --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:5080/readyz
           curl -fsS http://127.0.0.1:5061/readyz
-          docker compose down
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -d '{}' http://127.0.0.1:5061/webhook)" = 401

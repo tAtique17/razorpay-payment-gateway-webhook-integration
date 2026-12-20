@@ -6,7 +6,7 @@ This is a single-host sandbox deployment, not a live-money service. Waitress ser
 
 ## Start a stable sandbox
 
-1. On a host with Docker Engine and recent Docker Compose v2, supply RZP_KEY_ID (rzp_test_ prefix), RZP_KEY_SECRET and a separate RZP_WEBHOOK_SECRET from a secret manager into the Compose shell environment. Do not put secrets in the repository or image. Compose mounts them as files. The launcher refuses missing values and live keys.
+1. On a host with Docker Engine and Docker Compose v2, set RELAY_SECRETS_DIR to a protected absolute directory outside the repository (default: .secrets). Have your secret manager write three files named RZP_KEY_ID (rzp_test_ prefix), RZP_KEY_SECRET and RZP_WEBHOOK_SECRET. Each contains only the value, not a NAME=value pair. Use separate API and webhook secrets. Ensure container UID 10001 can read the files, e.g. on native Linux use owner 10001 and mode 0400. Compose bind-mounts the files read-only under /run/secrets. Environment-backed Compose secrets are incompatible with this read-only service. Never commit credentials.
 2. Stop any other processes using 5080 and 5061. Run the commands below. The named volume starts empty; existing Windows orders are not automatically imported.
 
 ```sh
