@@ -373,6 +373,63 @@
           }
         }
       }
+    },
+    "/orders/{id}/refund": {
+      "post": {
+        "summary": "Request or check the only full refund for a captured payment",
+        "operationId": "refundOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "example": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Refund record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refund"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No eligible capture"
+          },
+          "502": {
+            "description": "Gateway error"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "summary": "Database totals and recent 25 orders",
+        "responses": {
+          "200": {
+            "description": "Order, delivery and refund counts and recent rows"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -470,6 +527,17 @@
                 "payment"
               ]
             }
+          },
+          "refund": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "submitting",
+              "pending",
+              "processed",
+              "failed",
+              null
+            ]
           }
         },
         "required": [
@@ -667,6 +735,31 @@
           "raw",
           "payload"
         ]
+      },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "payment_id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processed",
+              "pending",
+              "failed"
+            ]
+          }
+        }
       }
     }
   }

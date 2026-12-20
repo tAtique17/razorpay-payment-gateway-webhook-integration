@@ -2,5 +2,6 @@
 !requirements.txt
 !app.py
 !index.html
+!monitor.html
 !deploy.py
 !Dockerfile

@@ -1,10 +1,22 @@
 # Relay — Razorpay webhook lab
 
-[Deployment, monitoring and recovery](docs/deployment.md)
+[![Relay checks](https://github.com/tAtique17/razorpay-payment-gateway-webhook-integration/actions/workflows/test.yml/badge.svg)](https://github.com/tAtique17/razorpay-payment-gateway-webhook-integration/actions/workflows/test.yml)
+
+[Deployment, monitoring and recovery](docs/deployment.md) · [Stable HTTPS deployment](docs/cloud.md) · [Refunds and monitoring](docs/api.md#refunds-and-monitoring)
 
 Trace a ₹499 order from checkout to a durable payment decision. Python, Flask and SQLite. Educational sandbox, not a production payment server.
 
 **[Developer documentation](docs/README.md)** · [API reference](docs/api.md) · [OpenAPI 3.0](docs/openapi.json) · [Webhook processing](docs/webhooks.md) · [Operations runbook](docs/operations.md)
+
+## See the lab in action
+
+The local simulator below shows a failed attempt, a verified capture and a duplicate delivery. Three HTTP deliveries produce only two stored events.
+
+![Relay checkout showing a duplicate capture and two stored events](docs/checkout.png)
+
+The monitor separates the original payment from the refund. It refreshes every five seconds and reports verified events and retries separately. Both screenshots use synthetic data.
+
+![Order monitor with processed refund, paid and failed orders](docs/monitor.png)
 
 ## 1 · Try it without an account
 
@@ -29,7 +41,7 @@ Dependencies are already installed on the original machine. Open http://127.0.0.
 
 Try capture **before** failure on another order. A late failure cannot undo a successful capture. The local failed state describes the attempt, not a terminal Razorpay order state.
 
-Import [the collection](Relay.postman_collection.json) into Postman Desktop or use the web app with Desktop Agent. Run all six requests in order against the local simulator. The capture saves the exact body and headers; the retry posts them over HTTP to port 5051. Do not reformat JSON. The simulator otherwise dispatches in-process through the same Flask listener. Restarting rotates the local signing key, so start the collection again.
+Import [the collection](Relay.postman_collection.json) into Postman Desktop or use the web app with Desktop Agent. Run all nine requests in order against the local simulator. The capture saves the exact body and headers; the retry posts them over HTTP to port 5051. Do not reformat JSON. The simulator otherwise dispatches in-process through the same Flask listener. Restarting rotates the local signing key, so start the collection again.
 
 ## 2 · Connect Razorpay Test Mode
 

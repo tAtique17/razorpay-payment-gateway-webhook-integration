@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay · Order monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#17273e;font:15px/1.5 'Segoe UI',sans-serif}
+main{max-width:1130px;margin:auto;padding:38px 5%}header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{padding-bottom:20px;border-bottom:1px solid #d7dfe9}strong{font-size:21px}a{color:#245bea;font-weight:600}h1{font-size:36px;letter-spacing:-1.2px}
+small,th{font:600 12px Consolas,monospace;letter-spacing:1.2px;text-transform:uppercase;color:#526782}
+article,aside{background:white;border:1px solid #dae1ec;border-radius:16px;overflow:auto}
+article{padding:20px;flex:1;min-width:165px}article:first-child{background:#162b49;color:white}article:first-child small{color:#bfdaff}
+output{font-size:34px;font-weight:650;display:block}nav{margin:28px 0 12px}select{padding:8px 14px;border:1px solid #cad4e2;border-radius:8px;color:inherit}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}td,th{padding:14px 20px;border-bottom:1px solid #e2e8ef}td:first-child{font:14px Consolas,monospace}
+b{border-radius:6px;background:#e4edff;color:#204885;padding:4px 10px;font-size:13px}.paid,.processed{color:#096448;background:#dff6ed}.failed{color:#963d24;background:#ffebe4}
+p,#health{color:#526782;font-size:14px}
+</style>
+<main><header><strong>⚡ Relay &nbsp; <small id="mode">Payment lab</small></strong><a href="/">← Checkout</a></header>
+<nav><h1 style="margin:0">Order monitor</h1><span id="health" role="status">Connecting…</span></nav>
+<section><article><small>Orders</small><output id="total">—</output></article>
+<article><small>Verified events</small><output id="accepted">—</output></article>
+<article><small>Duplicates</small><output id="duplicates">—</output></article>
+<article><small>Refunds processed</small><output id="refunds">—</output></article></section>
+<nav><strong>Recent orders</strong><select id="filter" aria-label="Filter by payment status"><option value="">All statuses</option><option>created</option><option>paid</option><option>failed</option></select></nav>
+<aside><table><thead><tr><th>Order ID</th><th>Amount</th><th>Payment</th><th>Events</th><th>Refund</th></tr></thead><tbody id="rows"></tbody></table></aside>
+<p>Totals cover this database. The table shows the latest 25 orders. A refund does not erase the original payment.</p></main>
+<script>
+const el=id=>document.getElementById(id), put=(id,s)=>el(id).textContent=s
+let recent=[]
+function draw(){
+ const rows=el('rows');rows.replaceChildren()
+ for(const r of recent){
+   if(el('filter').value && r.status!==el('filter').value)continue
+   const tr=rows.insertRow()
+   for(const [i,value] of [r.id,'₹'+(r.amount/100).toFixed(2),r.status,r.events,r.refund||'—'].entries()){
+     const cell=tr.insertCell()
+     if(i===2||(i===4&&r.refund)){const tag=document.createElement('b');tag.className=value;tag.textContent=value;cell.append(tag)}
+     else cell.textContent=value
+   }
+ }
+ if(!rows.rows.length){const cell=rows.insertRow().insertCell();cell.colSpan=5;cell.textContent='No matching orders yet.'}
+}
+el('filter').onchange=draw
+async function update(){
+ try{
+   const response=await fetch('/metrics',{signal:AbortSignal.timeout(4500)})
+   if(!response.ok)throw Error()
+   const d=await response.json()
+   put('mode',d.mode);put('total',Object.values(d.orders).reduce((a,b)=>a+b,0))
+   put('accepted',d.deliveries.accepted);put('duplicates',d.deliveries.duplicate||0);put('refunds',d.refunds.processed||0)
+   recent=d.recent;draw();put('health','Updated '+new Date().toLocaleTimeString()+' · Refreshes every 5s')
+ }catch{put('health','Offline · Displayed data may be stale')}
+ finally{setTimeout(update,5000)}
+}
+update()
+</script></html>

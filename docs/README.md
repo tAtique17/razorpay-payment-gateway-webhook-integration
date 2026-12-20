@@ -83,4 +83,4 @@ sequenceDiagram
 
 The callback and webhook can arrive in either order. The [browser](../index.html) polls every 2.5 seconds. [Flask](../app.py) owns pricing, validation and database writes. The [Test Mode launcher](../razorpay_test.py) separates API credentials from checkout. The [tests](../test_app.py) use temporary databases and mock gateway calls.
 
-**Boundary:** this is an integration lab, not a merchant service. It has no user authentication, inventory, settlement, refunds or production fulfilment. Only the listener belongs behind a temporary public tunnel.
+**Boundary:** this is an integration lab, not a merchant service. It supports [full sandbox refunds and monitoring](api.md#refunds-and-monitoring), not user authentication, inventory, settlement or production fulfilment. Expose only the signed webhook route. See [stable HTTPS deployment](cloud.md).

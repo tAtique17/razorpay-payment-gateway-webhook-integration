@@ -17,7 +17,7 @@ pre{font:14px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere
 #tip{background:#e4edff;color:#204885;padding:14px 18px;border-radius:10px;margin-top:18px}
 [hidden]{display:none}@media(max-width:690px){section{grid-template-columns:1fr}article{padding:16px}}
 </style>
-<main><header><strong>⚡ Relay &nbsp; <small>Payment lab</small></strong><b id="mode">Sandbox only</b></header>
+<main><header><strong>⚡ Relay &nbsp; <small>Payment lab</small></strong><a href="/monitor" style="color:#245bea">Monitor orders ↗</a><b id="mode">Sandbox only</b></header>
 <h1>Follow a payment</h1>
 <section><article><div class="row"><label>Checkout</label><b id="state">No order</b></div>
 <h2>₹499.00</h2><code id="oid">INR · 49,900 paise</code>
@@ -28,6 +28,7 @@ pre{font:14px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere
 <button onclick="run('retry')" id="retry">Replay last webhook</button>
 <button onclick="run('tampered')">Tamper with body</button></div>
 <div id="real" hidden><button onclick="checkout()">Open Razorpay Checkout</button><button onclick="run('sync')">Reconcile with Razorpay</button></div>
+<button hidden id="refund" onclick="run('refund')">Refund ₹499</button>
 </article><article><div class="row"><label>Delivery log</label><b id="count">0 stored events</b></div>
 <div id="log"><p>Waiting for the first order.</p></div>
 <pre id="detail">POST /webhook
@@ -64,7 +65,9 @@ function log(title,result){
 async function refresh(){
  const id=order.id, [,data]=await api('/orders/'+id,false)
  if(id!==order.id)return
- put('state',data.status);put('count',data.events.length+' stored events')
+ put('state',data.refund?'Refund: '+data.refund:data.status);put('count',data.events.length+' stored event'+(data.events.length===1?'':'s'))
+ el('refund').hidden=data.status!=='paid'||data.events.filter(e=>e.event==='payment.captured').length!==1||['processed','failed'].includes(data.refund)
+ put('refund',data.refund?'Check refund status':'Refund ₹499')
  if(order.key){el('log').replaceChildren();data.events.forEach(e=>log(e.event,'Verified'));put('detail',JSON.stringify(data,null,2))}
 }
 async function run(action){
@@ -78,6 +81,11 @@ async function run(action){
  put('detail',JSON.stringify(order,null,2));put('raw','')
  put('tip','An order is a request for payment. It is not proof that money was received.')
  if(order.key)timer=setInterval(()=>refresh().catch(e=>put('tip',e.message)),2500)
+ }else if(action==='refund'){
+ if(!confirm('Request or check the full ₹499 sandbox refund for '+order.id+'?'))return
+ const [,d]=await api('/orders/'+order.id+'/refund')
+ put('tip','Refund '+d.id+' · '+d.status+'. Payment history is preserved.')
+ put('raw',JSON.stringify(d,null,2))
  }else if(action==='sync'){
  const [,data]=await api('/orders/'+order.id+'/reconcile');put('tip',JSON.stringify(data))
  }else{

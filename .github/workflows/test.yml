@@ -24,6 +24,11 @@ jobs:
           chmod 644 "$RELAY_SECRETS_DIR"/*
           trap 'docker compose logs --tail 30; docker compose down' EXIT
           docker compose up -d --wait --wait-timeout 90
+          RELAY_DOMAIN=hooks.example.com docker compose -f compose.yaml -f compose.cloud.yaml config -q
+          docker run --rm -e RELAY_DOMAIN=hooks.example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          curl -fsS http://127.0.0.1:5080/monitor -o /dev/null
+          curl -fsS http://127.0.0.1:5080/metrics
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:5061/metrics)" = 404
           curl -fsS http://127.0.0.1:5080/readyz
           curl -fsS http://127.0.0.1:5061/readyz
           test "$(curl -sS -o /dev/null -w '%{http_code}' -d '{}' http://127.0.0.1:5061/webhook)" = 401

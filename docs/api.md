@@ -73,6 +73,16 @@ A fully paid gateway order with matching `amount_paid` promotes the local order 
 
 `POST /webhook` on the **listener**. See [headers, sample body and responses](webhooks.md#wire-format). Do not point Razorpay at the checkout port.
 
+## Refunds and monitoring
+
+POST /orders/{id}/refund with an empty JSON object requests a full sandbox refund only when the order is paid and there is exactly one verified capture. The simulator processes it locally. Test Mode calls the [Razorpay refund API](https://razorpay.com/docs/api/refunds/create-idempotent/) with a stable X-Refund-Idempotency key reserved in SQLite before the request.
+
+    {"id":"rfnd_example","payment_id":"pay_example","amount":49900,"currency":"INR","status":"processed"}
+
+Repeat this POST to check a pending refund, not to create another. A processed or failed refund returns its stored result. A timeout leaves the operation submitting; check the gateway before retrying with the same database. Never delete a reservation to force another refund. HTTP 200 means a refund record was returned, not necessarily processed. A 409 indicates no eligible verified capture. No partial refunds are supported.
+
+GET /orders/{id} includes a nullable refund status. Payment stays paid even after a refund. GET /monitor shows database totals and the latest 25 orders using GET /metrics every five seconds. Accepted counts are stored events. Duplicate counts start when this release is installed. Rejected signatures remain in request logs, not in these totals. Neither metrics nor refunds are on the public listener.
+
 ## Browser routes
 
 `GET /` serves checkout. `POST /return` issues a **303** to `/`. It does not establish payment status, verify a checkout signature or trigger fulfilment. The browser restores the selected order from session storage and fetches current state.

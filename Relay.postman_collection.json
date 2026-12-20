@@ -205,6 +205,89 @@
           }
         }
       ]
+    },
+    {
+      "name": "Full refund",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/orders/{{orderId}}/refund",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Full refund', () => {",
+              "pm.response.to.have.status(200); const d=pm.response.json();",
+              "pm.expect(d.status).to.eql('processed'); pm.collectionVariables.set('refundId',d.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check refund replay",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/orders/{{orderId}}/refund",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Check refund replay', () => {",
+              "pm.response.to.have.status(200); const d=pm.response.json();",
+              "pm.expect(d.id).to.eql(pm.collectionVariables.get('refundId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Monitor",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:5050/metrics"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Monitor', () => {",
+              "pm.response.to.have.status(200); const d=pm.response.json();",
+              "pm.expect(d.refunds.processed).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

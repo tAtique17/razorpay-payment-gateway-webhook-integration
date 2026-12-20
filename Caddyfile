@@ -1,0 +1,12 @@
+{$RELAY_DOMAIN} {
+    @payment {
+        path /webhook
+        method POST
+    }
+    handle @payment {
+        reverse_proxy relay:5061
+    }
+    handle {
+        respond 404
+    }
+}

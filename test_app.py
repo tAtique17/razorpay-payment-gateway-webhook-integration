@@ -20,6 +20,45 @@ class Lab(unittest.TestCase):
     def send(self, action):
         return self.client.post(f"/simulate/{self.oid}/{action}", json={})
 
+    def test_refund_and_metrics(self):
+        url = f"/orders/{self.oid}/refund"
+        self.assertEqual(self.client.post(url,json={}).status_code,409)
+        self.send("captured")
+        self.send("captured")
+        first = self.client.post(url,json={})
+        self.assertEqual(first.json["status"], "processed")
+        self.assertEqual(self.client.post(url,json={}).json, first.json)
+        data = self.client.get("/metrics").json
+        self.assertEqual(data["deliveries"], {"accepted":1,"duplicate":1})
+        self.assertEqual(data["refunds"], {"processed":1})
+        self.assertEqual(data["recent"][0]["status"], "paid")
+        for path in ("/metrics","/monitor"):
+            self.assertEqual(app.listener.test_client().get(path).status_code,404)
+        self.assertEqual(app.listener.test_client().post(url,json={}).status_code,404)
+
+    def test_refund_timeout_reuses_key_and_polls_pending(self):
+        from werkzeug.exceptions import BadGateway
+        payment = self.send("captured").json["payload"]["payload"]["payment"]["entity"]
+        result = dict(id="rfnd_demo",payment_id=payment["id"],amount=49900,currency="INR")
+        url = f"/orders/{self.oid}/refund"
+        with patch.object(app,"KEY","rzp_test_demo"), patch.object(app,"gateway") as api:
+            api.side_effect = [BadGateway(),dict(result,status="pending"),dict(result,status="processed")]
+            self.assertEqual(self.client.post(url,json={}).status_code,502)
+            self.assertEqual(self.client.post(url,json={}).json["status"],"pending")
+            self.assertEqual(api.call_args_list[0],api.call_args_list[1])
+            self.assertEqual(self.client.post(url,json={}).json["status"],"processed")
+            api.assert_called_with("refunds/rfnd_demo")
+            self.client.post(url,json={})
+            self.assertEqual(api.call_count,3)
+
+    def test_reject_mismatched_refund(self):
+        self.send("captured")
+        with patch.object(app,"KEY","rzp_test_demo"), patch.object(app,"gateway") as api:
+            api.return_value = dict(id="rfnd_demo",payment_id="pay_wrong",amount=49900,
+                                    currency="INR",status="processed")
+            self.assertEqual(self.client.post(f"/orders/{self.oid}/refund",json={}).status_code,502)
+            self.assertEqual(app.status(self.oid)["refund"],"submitting")
+
     def test_order_replay_survives_restart(self):
         headers = {"Idempotency-Key": "purchase-1"}
         first = self.client.post("/orders", json={}, headers=headers)
