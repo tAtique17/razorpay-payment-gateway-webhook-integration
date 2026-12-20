@@ -1,0 +1,25 @@
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["orders:/data"]
+    ports: ["127.0.0.1:5080:5080", "127.0.0.1:5061:5061"]
+    secrets: [RZP_KEY_ID, RZP_KEY_SECRET, RZP_WEBHOOK_SECRET]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; [u.urlopen('http://127.0.0.1:%s/readyz'%p,timeout=2).close() for p in (5080,5061)]"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+volumes:
+  orders:
+secrets:
+  RZP_KEY_ID:
+    environment: RZP_KEY_ID
+  RZP_KEY_SECRET:
+    environment: RZP_KEY_SECRET
+  RZP_WEBHOOK_SECRET:
+    environment: RZP_WEBHOOK_SECRET

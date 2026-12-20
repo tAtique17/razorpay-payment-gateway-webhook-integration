@@ -1,0 +1,25 @@
+name: Relay checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -b -v
+      - run: docker compose build
+      - name: Check both services with dummy credentials
+        env:
+          RZP_KEY_ID: rzp_test_ci
+          RZP_KEY_SECRET: dummy-api
+          RZP_WEBHOOK_SECRET: dummy-hook
+        run: |
+          docker compose up -d --wait --wait-timeout 90
+          curl -fsS http://127.0.0.1:5080/readyz
+          curl -fsS http://127.0.0.1:5061/readyz
+          docker compose down

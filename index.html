@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay • Payment lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#17273e;font:15px/1.5 'Segoe UI',sans-serif}
+main{max-width:1060px;margin:auto;padding:4vh 4%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{border-bottom:1px solid #d7dfe9;padding-bottom:18px}strong{font-size:21px;letter-spacing:-.6px}
+small,label{font:bold 12px Consolas,monospace;letter-spacing:1.3px;color:#526782;text-transform:uppercase}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1.4px;margin:26px 0 18px}
+section{display:grid;grid-template-columns: 4fr 6fr;gap:18px}article{background:white;padding:24px;border:1px solid #dae1ec;border-radius:16px;min-width:0}
+h2{margin:10px 0;font-size:32px}button{font:600 14px 'Segoe UI';background:#fff;color:#233853;border:1px solid #cad4e2;border-radius:8px;padding:11px;cursor:pointer;width:100%;margin:5px 0}
+button:hover{border-color:#245bea;background:#edf3ff}button.primary{background:#245bea;color:white}button:disabled{opacity:.45;cursor:default}
+hr{border:none;border-top:1px solid #e2e8ef;margin:18px 0}p{color:#50627b;margin:8px 0 14px}
+code{font:14px Consolas;overflow-wrap:anywhere}b{background:#dff6ed;color:#096448;padding:5px 10px;border-radius:6px;font-size:13px}
+pre{font:14px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#112239;color:#c1e6ff;padding:18px;border-radius:10px;min-height:175px;margin-bottom:0}
+#log div{border-bottom:1px solid #e2e8ef;padding:9px 0}#log span{float:right;font-weight:600;color:#12694e}
+#tip{background:#e4edff;color:#204885;padding:14px 18px;border-radius:10px;margin-top:18px}
+[hidden]{display:none}@media(max-width:690px){section{grid-template-columns:1fr}article{padding:16px}}
+</style>
+<main><header><strong>⚡ Relay &nbsp; <small>Payment lab</small></strong><b id="mode">Sandbox only</b></header>
+<h1>Follow a payment</h1>
+<section><article><div class="row"><label>Checkout</label><b id="state">No order</b></div>
+<h2>₹499.00</h2><code id="oid">INR · 49,900 paise</code>
+<button class="primary" onclick="run('new')">Create order</button><hr>
+<div id="mock"><label>Simulate a delivery</label>
+<p>Try a failed attempt, then a successful payment on the same order.</p>
+<div class="row"><button onclick="run('failed')">Fail payment</button><button onclick="run('captured')">Capture payment</button></div>
+<button onclick="run('retry')" id="retry">Replay last webhook</button>
+<button onclick="run('tampered')">Tamper with body</button></div>
+<div id="real" hidden><button onclick="checkout()">Open Razorpay Checkout</button><button onclick="run('sync')">Reconcile with Razorpay</button></div>
+</article><article><div class="row"><label>Delivery log</label><b id="count">0 stored events</b></div>
+<div id="log"><p>Waiting for the first order.</p></div>
+<pre id="detail">POST /webhook
+
+Verified events will appear here.</pre>
+<details><summary>Inspect request and response</summary><pre id="raw"></pre></details></article></section>
+<p id="tip" role="status">Start with Create order. No bank account or real money is involved.</p></main>
+<script>
+const el=id=>document.getElementById(id), put=(id,v)=>el(id).textContent=v
+let order,last,busy=false,timer
+function controls(){
+ document.querySelectorAll('button').forEach(b=>b.disabled=busy||(!order&&!b.classList.contains('primary')))
+ el('retry').disabled=busy||!last
+}
+controls()
+async function api(path,post=true){
+ const headers={'Content-Type':'application/json'}
+ if(path==='/orders'){
+   const key=sessionStorage.getItem('pendingOrder')||crypto.randomUUID()
+   sessionStorage.setItem('pendingOrder',key)
+   headers['Idempotency-Key']=key
+ }
+ const r=await fetch(path,post?{method:'POST',headers,body:'{}'}:{})
+ const data=await r.json()
+ if(!r.ok&&r.status!==401)throw Error('HTTP '+r.status+' — '+(data.error||'Request failed')+
+   (data.receipt?' · Receipt '+data.receipt:'')+' · Request '+r.headers.get('X-Request-ID'))
+ if(path==='/orders')sessionStorage.removeItem('pendingOrder')
+ return [r.status,data]
+}
+function log(title,result){
+ const row=document.createElement('div'),tag=document.createElement('span')
+ tag.textContent=result;row.append(tag,title);el('log').prepend(row)
+}
+async function refresh(){
+ const id=order.id, [,data]=await api('/orders/'+id,false)
+ if(id!==order.id)return
+ put('state',data.status);put('count',data.events.length+' stored events')
+ if(order.key){el('log').replaceChildren();data.events.forEach(e=>log(e.event,'Verified'));put('detail',JSON.stringify(data,null,2))}
+}
+async function run(action){
+ busy=true;controls()
+ try{
+ if(action==='new'){
+ clearInterval(timer);[,order]=await api('/orders');last=null
+ el('log').replaceChildren();log('Order created','201 Created');put('oid',order.id)
+ put('mode',order.key?'Razorpay · Test Mode':'Local simulator')
+ el('mock').hidden=!!order.key;el('real').hidden=!order.key
+ put('detail',JSON.stringify(order,null,2));put('raw','')
+ put('tip','An order is a request for payment. It is not proof that money was received.')
+ if(order.key)timer=setInterval(()=>refresh().catch(e=>put('tip',e.message)),2500)
+ }else if(action==='sync'){
+ const [,data]=await api('/orders/'+order.id+'/reconcile');put('tip',JSON.stringify(data))
+ }else{
+ if(action==='retry')action=last
+ const [code,d]=await api('/simulate/'+order.id+'/'+action)
+ if(code===200)last=action
+ log(d.payload.event,code+' · '+(d.result||'rejected'))
+ put('detail','POST /webhook   ·   '+code+'\nHMAC-SHA256     ·   '+(code===200?'verified':'invalid')+'\n\n'+JSON.stringify(d.payload.payload.payment.entity,null,2))
+ put('raw',JSON.stringify(d,null,2))
+ put('tip',code===401?'One space changed after signing. Verification failed before any database write.':d.result==='duplicate'?'Same event, same acknowledgement. The stored event count stays unchanged.':action==='failed'?'A failed attempt does not cancel the order or reverse an earlier capture.':'Razorpay calls payment success payment.captured. Replay it and watch the event count.')
+ }
+ await refresh()
+ }catch(e){put('tip',e.message)}finally{busy=false;controls()}
+}
+function checkout(){
+ const script=document.createElement('script');script.src='https://checkout.razorpay.com/v1/checkout.js'
+ sessionStorage.setItem('checkout',JSON.stringify(order))
+ script.onload=()=>new Razorpay({key:order.key,order_id:order.id,amount:order.amount,currency:'INR',name:'Relay Lab',redirect:true,callback_url:location.origin+'/return'}).open()
+ script.onerror=()=>put('tip','Could not load Razorpay Checkout.');document.head.append(script)
+}
+if(sessionStorage.getItem('checkout')){
+ order=JSON.parse(sessionStorage.getItem('checkout'))
+ put('mode','Razorpay · Test Mode');put('oid',order.id)
+ el('mock').hidden=true;el('real').hidden=false;controls()
+ put('tip','Check the verified webhook status or reconcile with Razorpay.')
+ refresh().catch(e=>put('tip',e.message))
+ timer=setInterval(()=>refresh().catch(e=>put('tip',e.message)),2500)
+}
+</script></html>

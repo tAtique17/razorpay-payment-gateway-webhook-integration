@@ -1,0 +1,210 @@
+{
+  "info": {
+    "name": "Relay | Local Razorpay lab",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Create order",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/orders",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create order\", () => {",
+              "pm.response.to.have.status(201);",
+              "const d = pm.response.json();",
+              "pm.expect(d.status).to.eql(\"created\");",
+              "pm.collectionVariables.set('orderId', d.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Failed attempt",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/simulate/{{orderId}}/failed",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Failed attempt\", () => {",
+              "pm.response.to.have.status(200);",
+              "const d = pm.response.json();",
+              "pm.expect(d.status).to.eql(\"failed\");",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Capture",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/simulate/{{orderId}}/captured",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Capture\", () => {",
+              "pm.response.to.have.status(200);",
+              "const d = pm.response.json();",
+              "pm.expect(d.status).to.eql(\"paid\");",
+              "pm.collectionVariables.set('raw',d.raw); ['Signature','Event-Id'].forEach(k=>pm.collectionVariables.set(k,d.headers['X-Razorpay-'+k]));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retry over HTTP",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5051/webhook",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Razorpay-Signature",
+            "value": "{{Signature}}"
+          },
+          {
+            "key": "X-Razorpay-Event-Id",
+            "value": "{{Event-Id}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{{raw}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Retry over HTTP\", () => {",
+              "pm.response.to.have.status(200);",
+              "const d = pm.response.json();",
+              "pm.expect(d.status).to.eql(\"paid\");",
+              "pm.expect(d.result).to.eql('duplicate');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tamper",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/simulate/{{orderId}}/tampered",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Tamper\", () => {",
+              "pm.response.to.have.status(401);",
+              "const d = pm.response.json();",
+              "pm.expect(d.error).to.eql(\"Invalid signature\");",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check stored events",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:5050/orders/{{orderId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Check stored events\", () => {",
+              "pm.response.to.have.status(200);",
+              "const d = pm.response.json();",
+              "pm.expect(d.status).to.eql(\"paid\");",
+              "pm.expect(d.events.length).to.eql(2);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

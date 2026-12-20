@@ -1,0 +1,673 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Relay payment lab",
+    "version": "1.0.0",
+    "description": "Merchant API and dedicated listener. Use operation-specific server ports. No live payments."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5050",
+      "description": "Local simulator"
+    },
+    {
+      "url": "http://127.0.0.1:5080",
+      "description": "Razorpay Test Mode"
+    }
+  ],
+  "paths": {
+    "/orders": {
+      "post": {
+        "operationId": "createOrder",
+        "summary": "Create a fixed-price order; reuse Idempotency-Key for safe retries",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Unique per checkout intent",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Create a fixed-price order. Not idempotent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "502": {
+            "description": "Gateway request failed"
+          },
+          "409": {
+            "description": "Order pending or idempotency key conflict"
+          },
+          "400": {
+            "description": "Invalid key or body"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "example": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "operationId": "getOrder",
+        "summary": "Read status and verified events",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read status and verified events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredOrder"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown order or route"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        }
+      }
+    },
+    "/orders/{id}/reconcile": {
+      "post": {
+        "operationId": "reconcileOrder",
+        "summary": "Repair local status from Razorpay without creating events",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repair local status from Razorpay without creating events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reconciliation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or mode"
+          },
+          "404": {
+            "description": "Unknown order or route"
+          },
+          "409": {
+            "description": "Conflicting event or order data"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "502": {
+            "description": "Gateway request failed"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:5080",
+            "description": "Razorpay Test Mode"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/simulate/{id}/{action}": {
+      "post": {
+        "operationId": "simulate",
+        "summary": "Local only. Tampered requests intentionally return 401.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "failed",
+                "captured",
+                "tampered"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local only. Tampered requests intentionally return 401.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Simulation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid signature"
+          },
+          "404": {
+            "description": "Unknown order or route"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:5050",
+            "description": "Local simulator"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhook": {
+      "post": {
+        "operationId": "receiveEvent",
+        "summary": "Verify raw body HMAC-SHA256 and store a supported payment event",
+        "parameters": [
+          {
+            "name": "X-Razorpay-Event-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Razorpay-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verify raw body HMAC-SHA256 and store a supported payment event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or mode"
+          },
+          "401": {
+            "description": "Invalid signature"
+          },
+          "404": {
+            "description": "Unknown order or route"
+          },
+          "409": {
+            "description": "Conflicting event or order data"
+          },
+          "413": {
+            "description": "Payload too large"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:5051",
+            "description": "Local simulator"
+          },
+          {
+            "url": "http://127.0.0.1:5061",
+            "description": "Razorpay Test Mode"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notification"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Liveness",
+        "servers": [
+          {
+            "url": "http://127.0.0.1:5050",
+            "description": "Local simulator"
+          },
+          {
+            "url": "http://127.0.0.1:5080",
+            "description": "Razorpay Test Mode"
+          },
+          {
+            "url": "http://127.0.0.1:5051",
+            "description": "Local simulator"
+          },
+          {
+            "url": "http://127.0.0.1:5061",
+            "description": "Razorpay Test Mode"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Healthy"
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "summary": "Database readiness",
+        "servers": [
+          {
+            "url": "http://127.0.0.1:5050",
+            "description": "Local simulator"
+          },
+          {
+            "url": "http://127.0.0.1:5080",
+            "description": "Razorpay Test Mode"
+          },
+          {
+            "url": "http://127.0.0.1:5051",
+            "description": "Local simulator"
+          },
+          {
+            "url": "http://127.0.0.1:5061",
+            "description": "Razorpay Test Mode"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Healthy"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "failed",
+              "paid"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "enum": [
+              49900
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR"
+            ]
+          },
+          "receipt": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "currency",
+          "receipt",
+          "key"
+        ]
+      },
+      "StoredOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "failed",
+              "paid"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "enum": [
+              49900
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "event": {
+                  "type": "string",
+                  "enum": [
+                    "payment.captured",
+                    "payment.failed"
+                  ]
+                },
+                "payment": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "event",
+                "payment"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "currency",
+          "events"
+        ]
+      },
+      "Reconciliation": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "string",
+            "enum": [
+              "created",
+              "failed",
+              "paid"
+            ]
+          },
+          "after": {
+            "type": "string",
+            "enum": [
+              "created",
+              "failed",
+              "paid"
+            ]
+          },
+          "gateway": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "gateway"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "payment.captured",
+              "payment.failed"
+            ]
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "payment": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "order_id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "failed",
+                          "captured"
+                        ]
+                      },
+                      "amount": {
+                        "type": "integer",
+                        "enum": [
+                          49900
+                        ]
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "INR"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "order_id",
+                      "status",
+                      "amount",
+                      "currency"
+                    ]
+                  }
+                },
+                "required": [
+                  "entity"
+                ]
+              }
+            },
+            "required": [
+              "payment"
+            ]
+          }
+        },
+        "required": [
+          "event",
+          "payload"
+        ]
+      },
+      "Delivery": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "enum": [
+                  "ignored"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "enum": [
+                  "accepted",
+                  "duplicate"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "created",
+                  "failed",
+                  "paid"
+                ]
+              }
+            },
+            "required": [
+              "result",
+              "status"
+            ]
+          }
+        ]
+      },
+      "Simulation": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "duplicate"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "failed",
+              "paid"
+            ]
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "X-Razorpay-Event-Id": {
+                "type": "string"
+              },
+              "X-Razorpay-Signature": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "X-Razorpay-Event-Id",
+              "X-Razorpay-Signature"
+            ]
+          },
+          "raw": {
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/Notification"
+          }
+        },
+        "required": [
+          "result",
+          "status",
+          "headers",
+          "raw",
+          "payload"
+        ]
+      }
+    }
+  }
+}

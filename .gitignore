@@ -1,0 +1,8 @@
+.deps/
+.venv/
+__pycache__/
+*.db*
+.env*
+*.env
+.frames/
+*.cast
